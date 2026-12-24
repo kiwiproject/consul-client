@@ -2,8 +2,8 @@ package org.kiwiproject.consul;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.assertj.core.api.Assertions.entry;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.kiwiproject.consul.TestUtils.randomUUIDString;
 
 import org.apache.commons.codec.binary.Base64;
@@ -550,7 +550,7 @@ class KeyValueClientITest extends BaseIntegrationTest {
     void testBasicTxn() {
         var key = randomUUIDString();
         var value = Base64.encodeBase64String(RandomStringUtils.secure().next(20).getBytes());
-        Operation[] operation = new Operation[] { ImmutableOperation.builder().verb("set")
+        Operation[] operation = { ImmutableOperation.builder().verb("set")
                 .key(key)
                 .value(value).build() };
 

@@ -171,7 +171,8 @@ class HttpTest {
 
         Call<U> call = mock(Call.class);
         when(call.execute()).thenReturn((Response<U>) response);
-        when(call.request()).thenReturn(mock(Request.class));
+        var request = mock(Request.class);
+        when(call.request()).thenReturn(request);
 
         httpCall.apply(call);
 
@@ -322,7 +323,8 @@ class HttpTest {
             }
         };
         Call<String> call = mock();
-        when(call.request()).thenReturn(mock(Request.class));
+        var request = mock(Request.class);
+        when(call.request()).thenReturn(request);
 
         Callback<String> retrofitCallback = http.createRetrofitCallback(callback);
 
