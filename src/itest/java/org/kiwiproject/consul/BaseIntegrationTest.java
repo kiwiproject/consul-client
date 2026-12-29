@@ -13,9 +13,11 @@ import org.kiwiproject.consul.config.ClientConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testcontainers.consul.ConsulContainer;
+import org.testcontainers.containers.output.Slf4jLogConsumer;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public abstract class BaseIntegrationTest {
@@ -45,11 +47,16 @@ public abstract class BaseIntegrationTest {
     // now. I am adding this as an FYI that JUnit does support suites now, in
     // case we want to revisit in the future.
 
+    // Consul writes (and fsyncs) a file for every service and check registration, even in dev
+    // mode, so a slow disk on a CI runner can stall those requests. Keeping the data directory
+    // in memory avoids that. The log level is "warn" so the log consumer only reports problems.
     static {
         consulContainer = new ConsulContainer(CONSUL_DOCKER_IMAGE_NAME)
                 .withEnv("CONSUL_LOCAL_CONFIG", """
-                        { "enable_script_checks": true }
-                        """);
+                        { "enable_script_checks": true, "log_level": "warn" }
+                        """)
+                .withTmpFs(Map.of("/consul/data", "rw"))
+                .withLogConsumer(new Slf4jLogConsumer(LOG).withPrefix("consul"));
         consulContainer.start();
     }
 
@@ -61,8 +68,9 @@ public abstract class BaseIntegrationTest {
         client = Consul.builder()
                 .withHostAndPort(defaultClientHostAndPort)
                 .withClientConfiguration(new ClientConfig(CacheConfig.builder().withWatchDuration(Duration.ofSeconds(1)).build()))
-                .withReadTimeoutMillis(Duration.ofSeconds(2).toMillis())
-                .withWriteTimeoutMillis(Duration.ofMillis(500).toMillis())
+                // Generous, so a briefly slow CI runner does not fail tests; none of them test timeouts
+                .withReadTimeoutMillis(Duration.ofSeconds(10).toMillis())
+                .withWriteTimeoutMillis(Duration.ofSeconds(10).toMillis())
                 .build();
 
         waitForLeader();
