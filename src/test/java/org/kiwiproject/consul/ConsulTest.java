@@ -15,6 +15,7 @@ import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.junit5.StartStop;
 import okhttp3.OkHttpClient;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -25,19 +26,26 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kiwiproject.consul.util.failover.ConsulFailoverInterceptor;
 import org.kiwiproject.consul.util.failover.strategy.ConsulFailoverStrategy;
+import org.newsclub.net.unix.AFUNIXServerSocket;
+import org.newsclub.net.unix.AFUNIXSocketAddress;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.X509TrustManager;
+import java.io.IOException;
 import java.net.ConnectException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -390,6 +398,75 @@ class ConsulTest {
                     .build();
 
             assertThat(consul).isNotNull();
+        }
+    }
+
+    @Nested
+    class RequestsOverUnixDomainSocket {
+
+        private Path socketDir;
+        private Path socketPath;
+        private AFUNIXServerSocket serverSocket;
+        private ExecutorService serverExecutor;
+
+        @BeforeEach
+        void setUp() throws IOException {
+            // Unix domain socket paths have a short length limit, so keep this one short
+            socketDir = Files.createTempDirectory(Path.of("/tmp"), "uds");
+            socketPath = socketDir.resolve("consul.sock");
+            serverSocket = AFUNIXServerSocket.bindOn(AFUNIXSocketAddress.of(socketPath));
+            serverExecutor = Executors.newSingleThreadExecutor();
+        }
+
+        @AfterEach
+        void tearDown() throws IOException {
+            serverExecutor.shutdownNow();
+            serverSocket.close();
+            Files.deleteIfExists(socketPath);
+            Files.deleteIfExists(socketDir);
+        }
+
+        @Test
+        void shouldNotReportTcpAddress_WhenRequestFailsWithIOException() {
+            // Read the request, then close the connection without responding
+            var requestHead = serverExecutor.submit(() -> handleOneRequest(""));
+            var consul = Consul.builder().withUnixDomainSocket(socketPath).build();
+
+            assertThatExceptionOfType(ConsulException.class)
+                    .isThrownBy(() -> consul.agentClient().getServices())
+                    .withMessage("Consul request to [http://unix-domain-socket/v1/agent/services]" +
+                            " failed due to IOException");
+            assertThat(requestHead).succeedsWithin(Duration.ofSeconds(5));
+        }
+
+        @Test
+        void shouldSendRequestOverSocket() {
+            var requestHead = serverExecutor.submit(() -> handleOneRequest(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                            "Content-Length: 2\r\nConnection: close\r\n\r\n{}"));
+            var consul = Consul.builder().withUnixDomainSocket(socketPath).build();
+
+            assertThat(consul.agentClient().getServices()).isEmpty();
+            assertThat(requestHead).succeedsWithin(Duration.ofSeconds(5))
+                    .asString()
+                    .startsWith("GET /v1/agent/services HTTP/1.1")
+                    .contains("Host: unix-domain-socket\r\n");
+        }
+
+        private String handleOneRequest(String response) throws IOException {
+            try (var socket = serverSocket.accept()) {
+                var head = new StringBuilder();
+                var input = socket.getInputStream();
+                while (head.indexOf("\r\n\r\n") < 0) {
+                    var nextByte = input.read();
+                    if (nextByte < 0) {
+                        break;
+                    }
+                    head.append((char) nextByte);
+                }
+                socket.getOutputStream().write(response.getBytes(StandardCharsets.US_ASCII));
+                return head.toString();
+            }
         }
     }
 
