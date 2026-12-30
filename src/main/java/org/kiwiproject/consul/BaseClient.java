@@ -1,7 +1,5 @@
 package org.kiwiproject.consul;
 
-import static java.util.Objects.nonNull;
-
 import com.google.common.annotations.VisibleForTesting;
 import okhttp3.OkHttpClient;
 import org.jspecify.annotations.Nullable;
@@ -19,8 +17,14 @@ abstract class BaseClient {
     private final ClientEventHandler eventHandler;
     protected final Http http;
 
+    protected BaseClient(String name, ClientConfig config, ClientEventCallback eventCallback) {
+        this.config = config;
+        this.eventHandler = new ClientEventHandler(name, eventCallback);
+        this.http = new Http(eventHandler);
+    }
+
     protected BaseClient(String name,
-                         @Nullable Retrofit retrofit,
+                         Retrofit retrofit,
                          ClientConfig config,
                          ClientEventCallback eventCallback) {
         this.config = config;
@@ -29,9 +33,8 @@ abstract class BaseClient {
     }
 
     @VisibleForTesting
-    static @Nullable Path unixSocketPathOf(@Nullable Retrofit retrofit) {
-        if (nonNull(retrofit)
-                && retrofit.callFactory() instanceof OkHttpClient okHttpClient
+    static @Nullable Path unixSocketPathOf(Retrofit retrofit) {
+        if (retrofit.callFactory() instanceof OkHttpClient okHttpClient
                 && okHttpClient.socketFactory() instanceof UnixDomainSocketFactory socketFactory) {
             return socketFactory.socketPath();
         }

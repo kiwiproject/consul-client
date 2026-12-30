@@ -17,11 +17,6 @@ class BaseClientTest {
     class UnixSocketPathOf {
 
         @Test
-        void shouldReturnNull_WhenRetrofitIsNull() {
-            assertThat(BaseClient.unixSocketPathOf(null)).isNull();
-        }
-
-        @Test
         void shouldReturnNull_WhenCallFactoryIsNotOkHttpClient() {
             var retrofit = new Retrofit.Builder()
                     .baseUrl("http://localhost:8500/v1/")

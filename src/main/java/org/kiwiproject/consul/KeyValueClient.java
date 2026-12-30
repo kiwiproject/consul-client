@@ -67,7 +67,7 @@ public class KeyValueClient extends BaseCacheableClient {
     }
 
     KeyValueClient(Api api, ClientConfig config, ClientEventCallback eventCallback, NetworkTimeoutConfig networkTimeoutConfig) {
-        super(CLIENT_NAME, null, config, eventCallback, networkTimeoutConfig);
+        super(CLIENT_NAME, config, eventCallback, networkTimeoutConfig);
         this.api = api;
     }
 
