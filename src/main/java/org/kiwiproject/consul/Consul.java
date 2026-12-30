@@ -753,6 +753,10 @@ public class Consul {
          * <p>
          * Cannot be combined with an SSL context; {@link #build()} throws
          * {@link IllegalStateException} if both are configured.
+         * <p>
+         * Exception messages and logs still show an HTTP URL, by default
+         * {@code http://localhost:8500}. This does not mean the request was sent over TCP:
+         * the URL's host and port are not used to connect.
          *
          * @param socketPath path to the Unix domain socket file; must not be null
          * @return The builder.
@@ -771,6 +775,10 @@ public class Consul {
          * <p>
          * Cannot be combined with an SSL context; {@link #build()} throws
          * {@link IllegalStateException} if both are configured.
+         * <p>
+         * Exception messages and logs still show an HTTP URL, by default
+         * {@code http://localhost:8500}. This does not mean the request was sent over TCP:
+         * the URL's host and port are not used to connect.
          *
          * @param socketPath path to the Unix domain socket file; must not be null or blank
          * @return The builder.
