@@ -247,6 +247,19 @@ Consul client = Consul.builder()
         .build();
 ```
 
+### Exception messages show an HTTP URL
+
+When using a Unix domain socket, exception messages and logs still show an
+HTTP URL, by default `http://localhost:8500`:
+
+```
+Consul request to [http://localhost:8500/v1/agent/services] failed due to IOException
+```
+
+This does not mean the request was sent over TCP. The client needs a URL to
+build the request, but its host and port are not used to connect. To find out
+what failed, look at the `Caused by:` lines in the stack trace.
+
 ### Dependency
 
 Unix domain socket support depends on `junixsocket-core`, which is an
