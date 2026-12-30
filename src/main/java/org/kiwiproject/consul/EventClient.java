@@ -42,7 +42,7 @@ public class EventClient extends BaseClient {
      * @param retrofit The {@link Retrofit} to build a client from.
      */
     EventClient(Retrofit retrofit, ClientConfig config, ClientEventCallback eventCallback) {
-        super(CLIENT_NAME, config, eventCallback);
+        super(CLIENT_NAME, retrofit, config, eventCallback);
         this.api = retrofit.create(Api.class);
     }
 

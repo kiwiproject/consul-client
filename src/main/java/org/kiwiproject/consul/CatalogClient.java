@@ -39,7 +39,7 @@ public class CatalogClient extends BaseCacheableClient {
      * @param retrofit The {@link Retrofit} to build a client from.
      */
     CatalogClient(Retrofit retrofit, ClientConfig config, ClientEventCallback eventCallback, NetworkTimeoutConfig networkTimeoutConfig) {
-        super(CLIENT_NAME, config, eventCallback, networkTimeoutConfig);
+        super(CLIENT_NAME, retrofit, config, eventCallback, networkTimeoutConfig);
         this.api = retrofit.create(Api.class);
     }
 

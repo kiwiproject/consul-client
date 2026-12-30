@@ -60,8 +60,20 @@ public class ConsulException extends RuntimeException {
      * @param response the {@link Response}
      */
     public ConsulException(Call<?> call, Response<?> response) {
-        super(String.format("Consul request to [%s] failed with status [%s]: %s",
-                call.request().url(), response.code(), message(response)));
+        this(call, response, "[" + call.request().url() + "]");
+    }
+
+    /**
+     * Constructs an instance from the given Retrofit {@link Call} and corresponding {@link Response},
+     * describing the request target in the message with the given text.
+     *
+     * @param call the {@link Call} that initiated the request
+     * @param response the {@link Response}
+     * @param target where the request was sent
+     */
+    public ConsulException(Call<?> call, Response<?> response, String target) {
+        super(String.format("Consul request to %s failed with status [%s]: %s",
+                target, response.code(), message(response)));
         this.code = response.code();
         this.hasCode = true;
     }

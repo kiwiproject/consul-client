@@ -47,6 +47,10 @@ public class UnixDomainSocketFactory extends SocketFactory {
         this.socketPath = socketPath;
     }
 
+    Path socketPath() {
+        return socketPath;
+    }
+
     /**
      * Returns an unconnected {@link AFUNIXSocket} whose {@code connect()} methods
      * ignore the supplied address and always connect to the configured socket path.

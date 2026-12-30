@@ -32,7 +32,7 @@ public class AclClient extends BaseClient {
     private final Api api;
 
     AclClient(Retrofit retrofit, ClientConfig config, ClientEventCallback eventCallback) {
-        super(CLIENT_NAME, config, eventCallback);
+        super(CLIENT_NAME, retrofit, config, eventCallback);
         this.api = retrofit.create(Api.class);
     }
 

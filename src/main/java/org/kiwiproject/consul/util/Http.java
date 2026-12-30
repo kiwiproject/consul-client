@@ -8,6 +8,7 @@ import com.google.common.collect.Sets;
 import okhttp3.Headers;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.kiwiproject.consul.ConsulException;
 import org.kiwiproject.consul.async.Callback;
 import org.kiwiproject.consul.async.ConsulResponseCallback;
@@ -18,13 +19,27 @@ import retrofit2.Response;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.file.Path;
 
 public class Http {
 
     private final ClientEventHandler eventHandler;
+    private final Path unixSocketPath;
 
     public Http(ClientEventHandler eventHandler) {
+        this(eventHandler, null);
+    }
+
+    /**
+     * Creates an instance whose exception messages name the Unix domain socket that requests
+     * are sent over.
+     *
+     * @param eventHandler   the handler notified of request outcomes
+     * @param unixSocketPath the socket path, or null if requests are sent over TCP
+     */
+    public Http(ClientEventHandler eventHandler, @Nullable Path unixSocketPath) {
         this.eventHandler = eventHandler;
+        this.unixSocketPath = unixSocketPath;
     }
 
     private static boolean isSuccessful(Response<?> response, Integer... okCodes) {
@@ -53,7 +68,7 @@ public class Http {
             return call.execute();
         } catch (IOException e) {
             eventHandler.httpRequestFailure(call.request(), e);
-            var message = String.format("Consul request to [%s] failed due to IOException", requestUrlOf(call));
+            var message = String.format("Consul request to %s failed due to IOException", describeTarget(call));
             throw new ConsulException(message, e);
         }
     }
@@ -62,11 +77,26 @@ public class Http {
         return call.request().url().toString();
     }
 
+    /**
+     * Describes where a request was sent, for use in exception messages. Over a Unix domain socket
+     * the host and port in the request URL are not used to connect, so they are left out.
+     */
+    private String describeTarget(Call<?> call) {
+        if (isNull(unixSocketPath)) {
+            return "[" + requestUrlOf(call) + "]";
+        }
+
+        var url = call.request().url();
+        var query = url.encodedQuery();
+        var pathAndQuery = isNull(query) ? url.encodedPath() : url.encodedPath() + "?" + query;
+        return String.format("[%s] over Unix domain socket [%s]", pathAndQuery, unixSocketPath);
+    }
+
     private <T> void ensureResponseSuccessful(Call<T> call, Response<T> response, Integer... okCodes) {
         if (isSuccessful(response, okCodes)) {
             eventHandler.httpRequestSuccess(call.request());
         } else {
-            var exception = new ConsulException(call, response);
+            var exception = new ConsulException(call, response, describeTarget(call));
             eventHandler.httpRequestInvalid(call.request(), exception);
             throw exception;
         }
@@ -86,7 +116,7 @@ public class Http {
                     eventHandler.httpRequestSuccess(call.request());
                     callback.onComplete(consulResponse(response));
                 } else {
-                    var exception = new ConsulException(call, response);
+                    var exception = new ConsulException(call, response, describeTarget(call));
                     eventHandler.httpRequestInvalid(call.request(), exception);
                     callback.onFailure(exception);
                 }

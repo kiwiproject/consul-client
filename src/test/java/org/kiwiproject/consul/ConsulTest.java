@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -402,6 +404,7 @@ class ConsulTest {
     }
 
     @Nested
+    @DisabledOnOs(OS.WINDOWS)
     class RequestsOverUnixDomainSocket {
 
         private Path socketDir;
@@ -427,7 +430,7 @@ class ConsulTest {
         }
 
         @Test
-        void shouldNotReportTcpAddress_WhenRequestFailsWithIOException() {
+        void shouldReportSocketPath_WhenRequestFailsWithIOException() {
             // Read the request, then close the connection without responding
             var requestHead = serverExecutor.submit(() -> handleOneRequest(""));
             var consul = Consul.builder().withUnixDomainSocket(socketPath).build();
@@ -436,30 +439,42 @@ class ConsulTest {
 
             assertThatExceptionOfType(ConsulException.class)
                     .isThrownBy(agentClient::getServices)
-                    .withMessage("Consul request to [http://unix-domain-socket/v1/agent/services]" +
-                            " failed due to IOException");
+                    .withMessage("Consul request to [/v1/agent/services] over Unix domain socket [%s]" +
+                            " failed due to IOException", socketPath);
             assertThat(requestHead).succeedsWithin(Duration.ofSeconds(5));
         }
 
         @Test
-        void shouldKeepHostName_WhenUsingHttps() {
-            // Close the connection immediately, which fails the TLS handshake
-            var connection = serverExecutor.submit(() -> {
-                serverSocket.accept().close();
-                return null;
-            });
-            var consul = Consul.builder()
-                    .withUnixDomainSocket(socketPath)
-                    .withHttps(true)
-                    .build();
+        void shouldReportSocketPath_WhenResponseIsNotSuccessful() {
+            var response = """
+                    HTTP/1.1 500 Internal Server Error\r
+                    Content-Length: 4\r
+                    Connection: close\r
+                    \r
+                    boom""";
+            var requestHead = serverExecutor.submit(() -> handleOneRequest(response));
+            var consul = Consul.builder().withUnixDomainSocket(socketPath).build();
 
             var agentClient = consul.agentClient();
 
             assertThatExceptionOfType(ConsulException.class)
                     .isThrownBy(agentClient::getServices)
-                    .withMessage("Consul request to [https://localhost:8500/v1/agent/services]" +
-                            " failed due to IOException");
-            assertThat(connection).succeedsWithin(Duration.ofSeconds(5));
+                    .withMessage("Consul request to [/v1/agent/services] over Unix domain socket [%s]" +
+                            " failed with status [500]: boom", socketPath);
+            assertThat(requestHead).succeedsWithin(Duration.ofSeconds(5));
+        }
+
+        @Test
+        void shouldIncludeQueryString_InExceptionMessage() {
+            var requestHead = serverExecutor.submit(() -> handleOneRequest(""));
+            var consul = Consul.builder().withUnixDomainSocket(socketPath).build();
+
+            var keyValueClient = consul.keyValueClient();
+
+            assertThatExceptionOfType(ConsulException.class)
+                    .isThrownBy(() -> keyValueClient.getKeys("foo"))
+                    .withMessageContaining("[/v1/kv/foo?keys=true] over Unix domain socket");
+            assertThat(requestHead).succeedsWithin(Duration.ofSeconds(5));
         }
 
         @Test
@@ -478,7 +493,7 @@ class ConsulTest {
             assertThat(requestHead).succeedsWithin(Duration.ofSeconds(5))
                     .asString()
                     .startsWith("GET /v1/agent/services HTTP/1.1")
-                    .contains("Host: unix-domain-socket\r\n");
+                    .contains("Host: localhost:8500\r\n");
         }
 
         private String handleOneRequest(String response) throws IOException {

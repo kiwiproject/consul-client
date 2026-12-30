@@ -34,14 +34,12 @@ import retrofit2.converter.jackson.JacksonConverterFactory;
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.X509TrustManager;
-import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.SynchronousQueue;
@@ -68,12 +66,6 @@ public class Consul {
     * Default Consul HTTP API port.
     */
     public static final int DEFAULT_HTTP_PORT = 8500;
-
-    /**
-     * Host name used in request URLs when connecting via a Unix domain socket. It is never
-     * connected to; it exists so that exception messages and logs don't suggest a TCP connection.
-     */
-    static final String UNIX_DOMAIN_SOCKET_HOST = "unix-domain-socket";
 
     private final AgentClient agentClient;
     private final AclClient aclClient;
@@ -932,7 +924,7 @@ public class Consul {
                 .withWriteTimeout(okHttpClient::writeTimeoutMillis)
                 .build();
 
-            final Retrofit retrofit = createRetrofit(buildUrl(effectiveUrl()), Jackson.MAPPER, okHttpClient);
+            final Retrofit retrofit = createRetrofit(buildUrl(this.url), Jackson.MAPPER, okHttpClient);
 
             ClientEventCallback eventCallback = nonNull(clientEventCallback) ?
                     clientEventCallback :
@@ -976,14 +968,6 @@ public class Consul {
                     .setNameFormat("Consul-Client-OkHttp-Dispatcher-%d")
                     .setDaemon(true)
                     .build();
-        }
-
-        private URL effectiveUrl() {
-            // Keep https URLs as they are, since TLS verifies the certificate against the host name
-            if (isNull(unixSocketPath) || !"http".equalsIgnoreCase(url.getProtocol())) {
-                return url;
-            }
-            return Urls.newUrl("http", UNIX_DOMAIN_SOCKET_HOST, -1, url.getPath());
         }
 
         private String buildUrl(URL url) {
@@ -1083,9 +1067,6 @@ public class Consul {
             }
             builder.socketFactory(new UnixDomainSocketFactory(unixSocketPath));
             builder.proxy(Proxy.NO_PROXY);
-            // OkHttp resolves the URL host before asking the socket factory to connect, and
-            // UNIX_DOMAIN_SOCKET_HOST does not resolve. The address returned here is ignored.
-            builder.dns(hostname -> List.of(InetAddress.getLoopbackAddress()));
         }
 
         private static void addTimeouts(OkHttpClient.Builder builder,
