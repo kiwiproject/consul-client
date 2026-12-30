@@ -440,6 +440,25 @@ class ConsulTest {
         }
 
         @Test
+        void shouldKeepHostName_WhenUsingHttps() {
+            // Close the connection immediately, which fails the TLS handshake
+            var connection = serverExecutor.submit(() -> {
+                serverSocket.accept().close();
+                return null;
+            });
+            var consul = Consul.builder()
+                    .withUnixDomainSocket(socketPath)
+                    .withHttps(true)
+                    .build();
+
+            assertThatExceptionOfType(ConsulException.class)
+                    .isThrownBy(() -> consul.agentClient().getServices())
+                    .withMessage("Consul request to [https://localhost:8500/v1/agent/services]" +
+                            " failed due to IOException");
+            assertThat(connection).succeedsWithin(Duration.ofSeconds(5));
+        }
+
+        @Test
         void shouldSendRequestOverSocket() {
             var requestHead = serverExecutor.submit(() -> handleOneRequest(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
