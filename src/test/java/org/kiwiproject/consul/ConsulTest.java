@@ -432,8 +432,10 @@ class ConsulTest {
             var requestHead = serverExecutor.submit(() -> handleOneRequest(""));
             var consul = Consul.builder().withUnixDomainSocket(socketPath).build();
 
+            var agentClient = consul.agentClient();
+
             assertThatExceptionOfType(ConsulException.class)
-                    .isThrownBy(() -> consul.agentClient().getServices())
+                    .isThrownBy(agentClient::getServices)
                     .withMessage("Consul request to [http://unix-domain-socket/v1/agent/services]" +
                             " failed due to IOException");
             assertThat(requestHead).succeedsWithin(Duration.ofSeconds(5));
@@ -451,8 +453,10 @@ class ConsulTest {
                     .withHttps(true)
                     .build();
 
+            var agentClient = consul.agentClient();
+
             assertThatExceptionOfType(ConsulException.class)
-                    .isThrownBy(() -> consul.agentClient().getServices())
+                    .isThrownBy(agentClient::getServices)
                     .withMessage("Consul request to [https://localhost:8500/v1/agent/services]" +
                             " failed due to IOException");
             assertThat(connection).succeedsWithin(Duration.ofSeconds(5));
@@ -460,9 +464,14 @@ class ConsulTest {
 
         @Test
         void shouldSendRequestOverSocket() {
-            var requestHead = serverExecutor.submit(() -> handleOneRequest(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
-                            "Content-Length: 2\r\nConnection: close\r\n\r\n{}"));
+            var response = """
+                    HTTP/1.1 200 OK\r
+                    Content-Type: application/json\r
+                    Content-Length: 2\r
+                    Connection: close\r
+                    \r
+                    {}""";
+            var requestHead = serverExecutor.submit(() -> handleOneRequest(response));
             var consul = Consul.builder().withUnixDomainSocket(socketPath).build();
 
             assertThat(consul.agentClient().getServices()).isEmpty();
