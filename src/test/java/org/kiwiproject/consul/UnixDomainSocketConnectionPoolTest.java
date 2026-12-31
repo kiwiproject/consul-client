@@ -162,13 +162,16 @@ class UnixDomainSocketConnectionPoolTest {
             while (!server.isClosed()) {
                 var socket = server.accept();
                 closeables.add(socket);
-                executor.submit(() -> respondToRequests(socket, name));
+                executor.submit(() -> {
+                    respondToRequests(socket, name);
+                    return null;
+                });
             }
             return null;
         });
     }
 
-    private static Void respondToRequests(Socket socket, String name) throws IOException {
+    private static void respondToRequests(Socket socket, String name) throws IOException {
         var body = "\"" + name + "\"";
         var response = """
                 HTTP/1.1 200 OK\r
@@ -188,6 +191,5 @@ class UnixDomainSocketConnectionPoolTest {
                 }
             }
         }
-        return null;
     }
 }
