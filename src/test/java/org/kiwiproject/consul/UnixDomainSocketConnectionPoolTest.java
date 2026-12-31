@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 
 import com.google.common.net.HostAndPort;
 import okhttp3.ConnectionPool;
+import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.newsclub.net.unix.AFUNIXServerSocket;
 import org.newsclub.net.unix.AFUNIXSocketAddress;
 
 import java.io.BufferedReader;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
@@ -32,7 +34,7 @@ import java.util.concurrent.Executors;
 @DisabledOnOs(OS.WINDOWS)
 class UnixDomainSocketConnectionPoolTest {
 
-    private List<AutoCloseable> closeables;
+    private List<Closeable> closeables;
     private List<Path> paths;
     private ExecutorService executor;
     private Path socketDir;
@@ -53,10 +55,8 @@ class UnixDomainSocketConnectionPoolTest {
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        for (var closeable : closeables) {
-            closeable.close();
-        }
+    void tearDown() throws IOException {
+        IOUtils.closeQuietly(closeables.toArray(Closeable[]::new));
         executor.shutdownNow();
         for (var path : paths) {
             Files.deleteIfExists(path);
