@@ -14,6 +14,7 @@ import okhttp3.HttpUrl;
 import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.kiwiproject.consul.cache.TimeoutInterceptor;
 import org.kiwiproject.consul.config.ClientConfig;
@@ -370,7 +371,7 @@ public class Consul {
                 this.scheme = "http";
             }
 
-            // if url was already generated from a call to withMultipleHostAndPort or withMultipleHostAndPort,
+            // if url was already generated from a call to withHostAndPort or withMultipleHostAndPort,
             // it might have the old scheme saved into url, so recreate it here if it has changed
             if (!this.url.getProtocol().equals(this.scheme)) {
                 // replace only the scheme, so that any path in the URL is kept
@@ -561,7 +562,7 @@ public class Consul {
         /**
          * Sets the list of hosts to contact if the current request target is
          * unavailable. When the call to a particular URL fails for any reason, the next {@link HostAndPort} specified
-         * is used to retry the request. This will continue until all urls are exhausted.
+         * is used to retry the request. This will continue until all URLs are exhausted.
          * <p>
          * Internally, this method constructs a {@link ConsulFailoverInterceptor} with a
          * {@link org.kiwiproject.consul.util.failover.strategy.BlacklistingConsulFailoverStrategy BlacklistingConsulFailoverStrategy}.
@@ -589,7 +590,7 @@ public class Consul {
         /**
          * Sets the list of hosts to contact if the current request target is
          * unavailable. When the call to a particular URL fails for any reason, the next {@link HostAndPort} specified
-         * is used to retry the request. This will continue until all urls are exhausted.
+         * is used to retry the request. This will continue until all URLs are exhausted.
          * <p>
          * This method sets a {@link ConsulFailoverInterceptor} using the given hosts and blacklist time.
          * See {@link #withMultipleHostAndPort(Collection, long)} for more information about the internals.
@@ -609,7 +610,7 @@ public class Consul {
         /**
          * Sets the list of hosts to contact if the current request target is
          * unavailable. When the call to a particular URL fails for any reason, the next {@link HostAndPort} specified
-         * is used to retry the request. This will continue until all urls are exhausted.
+         * is used to retry the request. This will continue until all URLs are exhausted.
          * <p>
          * This method sets a {@link ConsulFailoverInterceptor} using the given hosts and blacklist time.
          * See {@link #withMultipleHostAndPort(Collection, long)} for more information about the internals.
@@ -1092,7 +1093,7 @@ public class Consul {
         // but compares the Dns, so this keeps connections to different sockets apart
         private record UnixSocketDns(Path socketPath) implements Dns {
             @Override
-            public List<InetAddress> lookup(String hostname) throws UnknownHostException {
+            public @NonNull List<InetAddress> lookup(@NonNull String hostname) throws UnknownHostException {
                 return Dns.SYSTEM.lookup(hostname);
             }
         }
