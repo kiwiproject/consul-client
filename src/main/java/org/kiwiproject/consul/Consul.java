@@ -4,7 +4,6 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.net.HostAndPort;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
@@ -718,6 +717,11 @@ public class Consul {
 
         /**
         * Sets the {@link X509TrustManager} for the client.
+        * <p>
+        * This has no effect unless an {@link SSLContext} is also set using
+        * {@link #withSslContext(SSLContext)}. The {@link SSLContext} determines which
+        * certificates are trusted during the TLS handshake, so initialize it with the
+        * same trust manager.
         *
         * @param trustManager The SSL trust manager for HTTPS agents.
         * @return The builder.
@@ -938,7 +942,7 @@ public class Consul {
                 .withWriteTimeout(okHttpClient::writeTimeoutMillis)
                 .build();
 
-            final Retrofit retrofit = createRetrofit(buildUrl(this.url), Jackson.MAPPER, okHttpClient);
+            final Retrofit retrofit = createRetrofit(buildUrl(this.url), okHttpClient);
 
             ClientEventCallback eventCallback = nonNull(clientEventCallback) ?
                     clientEventCallback :
@@ -1109,7 +1113,7 @@ public class Consul {
             }
         }
 
-        private Retrofit createRetrofit(String url, ObjectMapper mapper, OkHttpClient okHttpClient) {
+        private Retrofit createRetrofit(String url, OkHttpClient okHttpClient) {
 
             final URL consulUrl = Urls.newUrl(url);
 
@@ -1120,7 +1124,7 @@ public class Consul {
 
             return new Retrofit.Builder()
                     .baseUrl(baseUrl.toExternalForm())
-                    .addConverterFactory(JacksonConverterFactory.create(mapper))
+                    .addConverterFactory(JacksonConverterFactory.create(Jackson.MAPPER))
                     .client(okHttpClient)
                     .build();
         }

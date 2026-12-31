@@ -1,13 +1,20 @@
 package org.kiwiproject.consul;
 
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.kiwiproject.consul.TestUtils.findFirstOpenPortFromOrThrow;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.common.net.HostAndPort;
@@ -15,6 +22,8 @@ import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.junit5.StartStop;
 import okhttp3.OkHttpClient;
+import okhttp3.tls.HandshakeCertificates;
+import okhttp3.tls.HeldCertificate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -24,6 +33,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.kiwiproject.consul.monitoring.ClientEventCallback;
+import org.kiwiproject.consul.util.bookend.ConsulBookend;
+import org.kiwiproject.consul.util.bookend.ConsulBookendContext;
 import org.kiwiproject.consul.util.failover.ConsulFailoverInterceptor;
 import org.kiwiproject.consul.util.failover.strategy.ConsulFailoverStrategy;
 
@@ -33,18 +45,24 @@ import java.net.ConnectException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 @DisplayName("Consul")
 class ConsulTest {
+
+    private static final String LEADER_RESPONSE_BODY = "\"127.0.0.1:8300\"";
 
     @Nested
     class WithMultipleHostAndPort {
@@ -256,8 +274,6 @@ class ConsulTest {
     @Nested
     class WithTokenAuth {
 
-        private static final String LEADER_RESPONSE_BODY = "\"127.0.0.1:8300\"";
-
         @StartStop
         public final MockWebServer server = new MockWebServer();
 
@@ -361,6 +377,150 @@ class ConsulTest {
             assertThatExceptionOfType(ConsulException.class)
                     .isThrownBy(statusClient::getLeader)
                     .withMessageContaining("[" + expectedUrl + "]");
+        }
+    }
+
+    @Nested
+    class RequestCustomization {
+
+        @StartStop
+        public final MockWebServer server = new MockWebServer();
+
+        @BeforeEach
+        void setUp() {
+            server.enqueue(new MockResponse.Builder().code(200).body(LEADER_RESPONSE_BODY).build());
+        }
+
+        @Test
+        void shouldSendBasicAuthHeader() throws InterruptedException {
+            var consul = Consul.builder()
+                    .withUrl(server.url("/").toString())
+                    .withBasicAuth("alice", "s3cret")
+                    .build();
+
+            consul.statusClient().getLeader();
+
+            var expectedCredentials = Base64.getEncoder()
+                    .encodeToString("alice:s3cret".getBytes(StandardCharsets.UTF_8));
+            assertThat(server.takeRequest().getHeaders().get("Authorization"))
+                    .isEqualTo("Basic " + expectedCredentials);
+        }
+
+        @Test
+        void shouldSendCustomHeaders() throws InterruptedException {
+            var consul = Consul.builder()
+                    .withUrl(server.url("/").toString())
+                    .withHeaders(Map.of("X-First", "one", "X-Second", "two"))
+                    .build();
+
+            consul.statusClient().getLeader();
+
+            var headers = server.takeRequest().getHeaders();
+            assertAll(
+                    () -> assertThat(headers.get("X-First")).isEqualTo("one"),
+                    () -> assertThat(headers.get("X-Second")).isEqualTo("two")
+            );
+        }
+
+        @Test
+        void shouldInvokeConsulBookendBeforeAndAfterRequest() {
+            var consulBookend = mock(ConsulBookend.class);
+            var consul = Consul.builder()
+                    .withUrl(server.url("/").toString())
+                    .withConsulBookend(consulBookend)
+                    .build();
+
+            consul.statusClient().getLeader();
+
+            var inOrder = inOrder(consulBookend);
+            inOrder.verify(consulBookend).pre(eq("/v1/status/leader"), any(ConsulBookendContext.class));
+            inOrder.verify(consulBookend).post(eq(200), any(ConsulBookendContext.class));
+        }
+
+        @Test
+        void shouldInvokeClientEventCallback() {
+            var callback = mock(ClientEventCallback.class);
+            var consul = Consul.builder()
+                    .withUrl(server.url("/").toString())
+                    .withClientEventCallback(callback)
+                    .build();
+
+            consul.statusClient().getLeader();
+
+            // The callback is invoked asynchronously
+            verify(callback, timeout(1_000)).onHttpRequestSuccess(eq("status"), eq("GET"), any());
+        }
+    }
+
+    @Nested
+    class WithTls {
+
+        @StartStop
+        public final MockWebServer server = new MockWebServer();
+
+        private HandshakeCertificates clientCertificates;
+
+        @BeforeEach
+        void setUp() {
+            // The certificate is deliberately not issued for "localhost", so hostname verification
+            // fails unless a custom HostnameVerifier accepts it
+            var serverCertificate = new HeldCertificate.Builder()
+                    .addSubjectAlternativeName("consul.example.com")
+                    .build();
+            var serverCertificates = new HandshakeCertificates.Builder()
+                    .heldCertificate(serverCertificate)
+                    .build();
+            clientCertificates = new HandshakeCertificates.Builder()
+                    .addTrustedCertificate(serverCertificate.certificate())
+                    .build();
+
+            server.useHttps(serverCertificates.sslSocketFactory());
+            server.enqueue(new MockResponse.Builder().code(200).body(LEADER_RESPONSE_BODY).build());
+        }
+
+        private Consul.Builder httpsBuilder() {
+            return Consul.builder()
+                    .withUrl("http://localhost:" + server.getPort())
+                    .withHttps(true)
+                    .withSslContext(clientCertificates.sslContext());
+        }
+
+        @Test
+        void shouldUseHttps_WithGivenHostnameVerifier() throws InterruptedException {
+            var verifiedHosts = new ArrayList<String>();
+            var consul = httpsBuilder()
+                    .withHostnameVerifier((hostname, session) -> verifiedHosts.add(hostname))
+                    .build();
+
+            assertThat(consul.statusClient().getLeader()).isEqualTo("127.0.0.1:8300");
+
+            assertThat(verifiedHosts).containsOnly("localhost");
+            assertThat(server.takeRequest().getUrl().scheme()).isEqualTo("https");
+        }
+
+        @Test
+        void shouldRejectHostname_WhenNoHostnameVerifierIsGiven() {
+            var statusClient = httpsBuilder().build().statusClient();
+
+            assertThatExceptionOfType(ConsulException.class)
+                    .isThrownBy(statusClient::getLeader)
+                    .satisfies(e -> assertThat(e).hasStackTraceContaining("Hostname localhost not verified"));
+        }
+
+        // The SSLContext performs the handshake, so the trust manager given to the builder has no
+        // visible effect on a request. Check that it reaches the OkHttpClient instead.
+        @Test
+        void shouldConfigureGivenTrustManager() {
+            var trustManager = clientCertificates.trustManager();
+
+            var consul = httpsBuilder()
+                    .withTrustManager(trustManager)
+                    .build();
+
+            assertThat(consul)
+                    .extracting("okHttpClient", as(type(OkHttpClient.class)))
+                    .extracting(OkHttpClient::x509TrustManager)
+                    .isSameAs(trustManager);
         }
     }
 
