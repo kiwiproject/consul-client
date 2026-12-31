@@ -31,7 +31,6 @@ import java.util.concurrent.Executors;
 @DisabledOnOs(OS.WINDOWS)
 class UnixDomainSocketConnectionPoolTest {
 
-    // Thread-safe: the accept loops add connections from background threads
     private List<AutoCloseable> closeables;
     private List<Path> paths;
     private ExecutorService executor;
@@ -41,6 +40,7 @@ class UnixDomainSocketConnectionPoolTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        // Thread-safe: the accept loops add connections from background threads
         closeables = new CopyOnWriteArrayList<>();
         paths = new ArrayList<>();
         executor = Executors.newCachedThreadPool();
