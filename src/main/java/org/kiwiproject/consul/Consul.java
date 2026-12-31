@@ -374,7 +374,9 @@ public class Consul {
             // if url was already generated from a call to withMultipleHostAndPort or withMultipleHostAndPort,
             // it might have the old scheme saved into url, so recreate it here if it has changed
             if (!this.url.getProtocol().equals(this.scheme)) {
-                this.url = Urls.newUrl(scheme, this.url.getHost(), this.url.getPort());
+                // replace only the scheme, so that any path in the URL is kept
+                var urlWithoutScheme = this.url.toExternalForm().substring(this.url.getProtocol().length());
+                this.url = Urls.newUrl(this.scheme + urlWithoutScheme);
             }
             return this;
         }

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kiwiproject.consul.util.failover.ConsulFailoverInterceptor;
@@ -330,6 +331,36 @@ class ConsulTest {
 
             assertThatNullPointerException()
                     .isThrownBy(() -> consul.statusClient().getLeader());
+        }
+    }
+
+    @Nested
+    class WithHttps {
+
+        @ParameterizedTest
+        @CsvSource(textBlock = """
+                http,  true,  /consul,     https, /consul
+                http,  true,  /a/b/,       https, /a/b
+                http,  true,  /con%20sul,  https, /con%20sul
+                https, false, /consul,     http,  /consul
+                """)
+        void shouldKeepUrlPath_WhenChangingScheme(String originalScheme,
+                                                  boolean withHttps,
+                                                  String path,
+                                                  String expectedScheme,
+                                                  String expectedPath) {
+            // Nothing listens on this port, so the exception message shows the requested URL
+            var port = findFirstOpenPortFromOrThrow(1024);
+            var statusClient = Consul.builder()
+                    .withUrl(originalScheme + "://localhost:" + port + path)
+                    .withHttps(withHttps)
+                    .build()
+                    .statusClient();
+
+            var expectedUrl = expectedScheme + "://localhost:" + port + expectedPath + "/v1/status/leader";
+            assertThatExceptionOfType(ConsulException.class)
+                    .isThrownBy(statusClient::getLeader)
+                    .withMessageContaining("[" + expectedUrl + "]");
         }
     }
 
