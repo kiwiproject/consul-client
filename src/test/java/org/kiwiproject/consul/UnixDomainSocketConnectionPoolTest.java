@@ -31,8 +31,9 @@ import java.util.concurrent.Executors;
 @DisabledOnOs(OS.WINDOWS)
 class UnixDomainSocketConnectionPoolTest {
 
-    private final List<AutoCloseable> closeables = new CopyOnWriteArrayList<>();
-    private final List<Path> paths = new ArrayList<>();
+    // Thread-safe: the accept loops add connections from background threads
+    private List<AutoCloseable> closeables;
+    private List<Path> paths;
     private ExecutorService executor;
     private Path socketDir;
     private Path socketA;
@@ -40,6 +41,8 @@ class UnixDomainSocketConnectionPoolTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        closeables = new CopyOnWriteArrayList<>();
+        paths = new ArrayList<>();
         executor = Executors.newCachedThreadPool();
 
         // Unix domain socket paths have a short length limit, so keep this one short
