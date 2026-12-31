@@ -179,12 +179,12 @@ class UnixDomainSocketConnectionPoolTest {
 
         try (socket;
              var reader = new BufferedReader(
-                     new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII))) {
+                     new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 // A blank line ends the headers of a GET request
                 if (line.isEmpty()) {
-                    socket.getOutputStream().write(response.getBytes(StandardCharsets.US_ASCII));
+                    socket.getOutputStream().write(response.getBytes(StandardCharsets.UTF_8));
                 }
             }
         }
