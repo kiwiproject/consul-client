@@ -10,6 +10,7 @@ import com.google.common.net.HostAndPort;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import okhttp3.ConnectionPool;
 import okhttp3.Dispatcher;
+import okhttp3.Dns;
 import okhttp3.HttpUrl;
 import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
@@ -34,12 +35,15 @@ import retrofit2.converter.jackson.JacksonConverterFactory;
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.X509TrustManager;
+import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.SynchronousQueue;
@@ -1075,6 +1079,16 @@ public class Consul {
             }
             builder.socketFactory(new UnixDomainSocketFactory(unixSocketPath));
             builder.proxy(Proxy.NO_PROXY);
+            builder.dns(new UnixSocketDns(unixSocketPath));
+        }
+
+        // OkHttp ignores the socket factory when deciding whether a pooled connection can be reused,
+        // but compares the Dns, so this keeps connections to different sockets apart
+        private record UnixSocketDns(Path socketPath) implements Dns {
+            @Override
+            public List<InetAddress> lookup(String hostname) throws UnknownHostException {
+                return Dns.SYSTEM.lookup(hostname);
+            }
         }
 
         private static void addTimeouts(OkHttpClient.Builder builder,
