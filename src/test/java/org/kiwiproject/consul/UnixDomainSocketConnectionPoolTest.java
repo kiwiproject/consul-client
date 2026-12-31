@@ -1,6 +1,7 @@
 package org.kiwiproject.consul;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 import com.google.common.net.HostAndPort;
 import okhttp3.ConnectionPool;
@@ -69,8 +70,9 @@ class UnixDomainSocketConnectionPoolTest {
         var clientA = Consul.builder().withUnixDomainSocket(socketA).withConnectionPool(pool).build();
         var clientB = Consul.builder().withUnixDomainSocket(socketB).withConnectionPool(pool).build();
 
-        assertThat(clientA.statusClient().getLeader()).isEqualTo("a");
-        assertThat(clientB.statusClient().getLeader()).isEqualTo("b");
+        assertAll(
+                () -> assertThat(clientA.statusClient().getLeader()).isEqualTo("a"),
+                () -> assertThat(clientB.statusClient().getLeader()).isEqualTo("b"));
     }
 
     @Test
@@ -79,8 +81,9 @@ class UnixDomainSocketConnectionPoolTest {
         var clientA = builder.withUnixDomainSocket(socketA).build();
         var clientB = builder.withUnixDomainSocket(socketB).build();
 
-        assertThat(clientA.statusClient().getLeader()).isEqualTo("a");
-        assertThat(clientB.statusClient().getLeader()).isEqualTo("b");
+        assertAll(
+                () -> assertThat(clientA.statusClient().getLeader()).isEqualTo("a"),
+                () -> assertThat(clientB.statusClient().getLeader()).isEqualTo("b"));
     }
 
     @Test
@@ -89,9 +92,10 @@ class UnixDomainSocketConnectionPoolTest {
         var first = Consul.builder().withUnixDomainSocket(socketA).withConnectionPool(pool).build();
         var second = Consul.builder().withUnixDomainSocket(socketA).withConnectionPool(pool).build();
 
-        assertThat(first.statusClient().getLeader()).isEqualTo("a");
-        assertThat(second.statusClient().getLeader()).isEqualTo("a");
-        assertThat(pool.connectionCount()).isOne();
+        assertAll(
+                () -> assertThat(first.statusClient().getLeader()).isEqualTo("a"),
+                () -> assertThat(second.statusClient().getLeader()).isEqualTo("a"),
+                () -> assertThat(pool.connectionCount()).isOne());
     }
 
     @Test
@@ -101,8 +105,9 @@ class UnixDomainSocketConnectionPoolTest {
         var socketClient = buildSocketClient(hostAndPort, pool);
         var tcpClient = buildTcpClient(hostAndPort, pool);
 
-        assertThat(socketClient.statusClient().getLeader()).isEqualTo("a");
-        assertThat(tcpClient.statusClient().getLeader()).isEqualTo("tcp");
+        assertAll(
+                () -> assertThat(socketClient.statusClient().getLeader()).isEqualTo("a"),
+                () -> assertThat(tcpClient.statusClient().getLeader()).isEqualTo("tcp"));
     }
 
     @Test
@@ -112,8 +117,9 @@ class UnixDomainSocketConnectionPoolTest {
         var tcpClient = buildTcpClient(hostAndPort, pool);
         var socketClient = buildSocketClient(hostAndPort, pool);
 
-        assertThat(tcpClient.statusClient().getLeader()).isEqualTo("tcp");
-        assertThat(socketClient.statusClient().getLeader()).isEqualTo("a");
+        assertAll(
+                () -> assertThat(tcpClient.statusClient().getLeader()).isEqualTo("tcp"),
+                () -> assertThat(socketClient.statusClient().getLeader()).isEqualTo("a"));
     }
 
     private Consul buildSocketClient(HostAndPort hostAndPort, ConnectionPool pool) {
