@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 
 import com.google.common.net.HostAndPort;
 import okhttp3.ConnectionPool;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +26,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -35,7 +35,6 @@ import java.util.concurrent.Executors;
 class UnixDomainSocketConnectionPoolTest {
 
     private List<Closeable> closeables;
-    private List<Path> paths;
     private ExecutorService executor;
     private Path socketDir;
     private Path socketA;
@@ -45,7 +44,6 @@ class UnixDomainSocketConnectionPoolTest {
     void setUp() throws IOException {
         // Thread-safe: the accept loops add connections from background threads
         closeables = new CopyOnWriteArrayList<>();
-        paths = new ArrayList<>();
         executor = Executors.newCachedThreadPool();
 
         // Unix domain socket paths have a short length limit, so keep this one short
@@ -55,13 +53,10 @@ class UnixDomainSocketConnectionPoolTest {
     }
 
     @AfterEach
-    void tearDown() throws IOException {
+    void tearDown() {
         IOUtils.closeQuietly(closeables.toArray(Closeable[]::new));
         executor.shutdownNow();
-        for (var path : paths) {
-            Files.deleteIfExists(path);
-        }
-        Files.deleteIfExists(socketDir);
+        FileUtils.deleteQuietly(socketDir.toFile());
     }
 
     @Test
@@ -145,7 +140,6 @@ class UnixDomainSocketConnectionPoolTest {
     private Path startFakeAgent(String name) throws IOException {
         var path = socketDir.resolve(name);
         ServerSocket server = AFUNIXServerSocket.bindOn(AFUNIXSocketAddress.of(path));
-        paths.add(path);
         serve(server, name);
         return path;
     }
