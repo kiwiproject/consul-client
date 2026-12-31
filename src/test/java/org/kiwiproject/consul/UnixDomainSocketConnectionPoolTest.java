@@ -2,6 +2,7 @@ package org.kiwiproject.consul;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.common.net.HostAndPort;
 import okhttp3.ConnectionPool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +15,8 @@ import org.newsclub.net.unix.AFUNIXSocketAddress;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.Proxy;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -88,6 +91,45 @@ class UnixDomainSocketConnectionPoolTest {
         assertThat(pool.connectionCount()).isOne();
     }
 
+    @Test
+    void shouldNotReuseSocketConnection_ForTcpClientWithSameUrl() throws IOException {
+        var hostAndPort = startFakeTcpAgent("tcp");
+        var pool = new ConnectionPool();
+        var socketClient = buildSocketClient(hostAndPort, pool);
+        var tcpClient = buildTcpClient(hostAndPort, pool);
+
+        assertThat(socketClient.statusClient().getLeader()).isEqualTo("a");
+        assertThat(tcpClient.statusClient().getLeader()).isEqualTo("tcp");
+    }
+
+    @Test
+    void shouldNotReuseTcpConnection_ForSocketClientWithSameUrl() throws IOException {
+        var hostAndPort = startFakeTcpAgent("tcp");
+        var pool = new ConnectionPool();
+        var tcpClient = buildTcpClient(hostAndPort, pool);
+        var socketClient = buildSocketClient(hostAndPort, pool);
+
+        assertThat(tcpClient.statusClient().getLeader()).isEqualTo("tcp");
+        assertThat(socketClient.statusClient().getLeader()).isEqualTo("a");
+    }
+
+    private Consul buildSocketClient(HostAndPort hostAndPort, ConnectionPool pool) {
+        return Consul.builder()
+                .withHostAndPort(hostAndPort)
+                .withUnixDomainSocket(socketA)
+                .withConnectionPool(pool)
+                .build();
+    }
+
+    private static Consul buildTcpClient(HostAndPort hostAndPort, ConnectionPool pool) {
+        // Socket clients never use a proxy, and connections are only shared when proxy settings match
+        return Consul.builder()
+                .withHostAndPort(hostAndPort)
+                .withProxy(Proxy.NO_PROXY)
+                .withConnectionPool(pool)
+                .build();
+    }
+
     /**
      * Starts a server that keeps connections open and answers every request with its own name.
      */
@@ -95,6 +137,17 @@ class UnixDomainSocketConnectionPoolTest {
         var path = socketDir.resolve(name);
         ServerSocket server = AFUNIXServerSocket.bindOn(AFUNIXSocketAddress.of(path));
         paths.add(path);
+        serve(server, name);
+        return path;
+    }
+
+    private HostAndPort startFakeTcpAgent(String name) throws IOException {
+        var server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        serve(server, name);
+        return HostAndPort.fromParts(server.getInetAddress().getHostAddress(), server.getLocalPort());
+    }
+
+    private void serve(ServerSocket server, String name) {
         closeables.add(server);
         executor.submit(() -> {
             while (!server.isClosed()) {
@@ -104,7 +157,6 @@ class UnixDomainSocketConnectionPoolTest {
             }
             return null;
         });
-        return path;
     }
 
     private static Void respondToRequests(Socket socket, String name) throws IOException {
