@@ -54,7 +54,7 @@ class UnixDomainSocketConnectionPoolTest {
 
     @AfterEach
     void tearDown() {
-        IOUtils.closeQuietly(closeables.toArray(Closeable[]::new));
+        IOUtils.closeQuietly(closeables);
         executor.shutdownNow();
         FileUtils.deleteQuietly(socketDir.toFile());
     }
