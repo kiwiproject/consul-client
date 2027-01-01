@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
     # no inputs needed here
 
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   update-license-year:
     runs-on: ubuntu-latest
@@ -17,4 +21,6 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           path: NOTICE
+          # Only update our own line, not other copyright holders' lines
+          transform: '(?<from>\d{4})(-\d{4})?(?=\s+Kiwi\s+Project)'
           labels: documentation
